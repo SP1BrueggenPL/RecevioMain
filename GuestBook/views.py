@@ -1280,6 +1280,11 @@ def confirm_guest_list_view(request):
 
 def confirm_guest_signature_view(request, pk):
     visitor = get_object_or_404(Visitor, pk=pk)
+    guest_context = {
+        'visitor': visitor,
+        'visit_purpose_label': dict(VISIT_PURPOSE_CHOICES).get(visitor.visit_purpose, visitor.visit_purpose),
+        'company_display': _company_display(visitor),
+    }
 
     if request.method == 'POST':
         data_url = request.POST.get('signature_data')
@@ -1288,7 +1293,7 @@ def confirm_guest_signature_view(request, pk):
             host_signature_bytes = base64.b64decode(imgstr)
             if is_blank_signature(host_signature_bytes):
                 return render(request, 'kiosk/confirm_guest_signature.html', {
-                    'visitor': visitor,
+                    **guest_context,
                     'error': _("Please provide your signature before continuing."),
                 })
             visitor.host_signature = host_signature_bytes
@@ -1296,7 +1301,7 @@ def confirm_guest_signature_view(request, pk):
             visitor.save(update_fields=['host_signature', 'host_signed_at'])
         return redirect('confirm_guest_list')
 
-    return render(request, 'kiosk/confirm_guest_signature.html', {'visitor': visitor})
+    return render(request, 'kiosk/confirm_guest_signature.html', guest_context)
 
 
 # dla kodu
