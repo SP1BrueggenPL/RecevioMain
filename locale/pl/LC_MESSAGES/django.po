@@ -251,3 +251,27 @@ msgstr "Wpisz, aby wyszukać przyjmującego"
 
 msgid "Please select a host."
 msgstr "Proszę wybrać przyjmującego."
+
+msgid "Company"
+msgstr "Firma"
+
+msgid "Audit Number"
+msgstr "Numer audytu"
+
+msgid "Visitor ID"
+msgstr "Numer identyfikacyjny gościa"
+
+msgid "Production Area"
+msgstr "Obszar produkcyjny"
+
+msgid "Yes"
+msgstr "Tak"
+
+msgid "No"
+msgstr "Nie"
+
+msgid "With Supervision"
+msgstr "Z opieką"
+
+msgid "Start Time"
+msgstr "Godzina rozpoczęcia"

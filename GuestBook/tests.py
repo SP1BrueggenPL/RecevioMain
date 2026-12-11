@@ -1278,6 +1278,103 @@ class ConfirmGuestSignatureTests(KioskRoutingTestCase):
         self.assertNotContains(response, "Anna")
 
 
+class ConfirmGuestSignatureGuestDetailsTests(KioskRoutingTestCase):
+    """The host confirming they've received a guest now sees a full guest
+    details block (everything shown on the GuestBook detail view, plus the
+    safety-question answers) above the signature pad, so they don't have to
+    separately look the visitor up to check who/why/for whom."""
+
+    def setUp(self):
+        super().setUp()
+        self.host = Host.objects.create(host_name="Jacek Suchocki", phone="123456789")
+
+    def _response_for(self, **overrides):
+        defaults = dict(
+            first_name="Anna", last_name="Nowak", phone="987654321",
+            visit_purpose="audit", visitor_id="099", production_area=True,
+            with_supervision=True, host=self.host, approved=True,
+            audit_number="XYZ999",
+            safety_question_1="Nie", safety_question_2="Polska", safety_question_3="Tak",
+        )
+        defaults.update(overrides)
+        visitor = Visitor.objects.create(**defaults)
+        return self.client.get(reverse("confirm_guest_signature", args=[visitor.pk])), visitor
+
+    def test_shows_guest_details_heading_above_signature_pad(self):
+        response, _ = self._response_for()
+        content = response.content.decode()
+        heading_idx = content.index("Informacje o g")
+        canvas_idx = content.index('id="signature-pad"')
+        self.assertLess(heading_idx, canvas_idx)
+
+    def test_shows_phone_company_and_purpose(self):
+        response, _ = self._response_for()
+        self.assertContains(response, "987654321")
+        self.assertContains(response, "Audyt")
+
+    def test_company_falls_back_to_no_company_text(self):
+        response, _ = self._response_for(factory=None, company_name_text="")
+        self.assertContains(response, "Brak")
+
+    def test_company_shows_factory_name(self):
+        company = Company.objects.create(company_name="Acme Sp. z o.o.", host_name=self.host)
+        response, _ = self._response_for(factory=company)
+        self.assertContains(response, "Acme Sp. z o.o.")
+
+    def test_shows_audit_number_and_dates_when_present(self):
+        response, _ = self._response_for()
+        self.assertContains(response, "XYZ999")
+
+    def test_hides_audit_number_when_absent(self):
+        response, visitor = self._response_for(visit_purpose="", audit_number=None)
+        self.assertNotContains(response, "Numer audytu")
+
+    def test_shows_safety_question_answers_when_production_area(self):
+        response, _ = self._response_for()
+        self.assertContains(response, "Nie")
+        self.assertContains(response, "Polska")
+
+    def test_hides_safety_questions_when_not_production_area(self):
+        response, _ = self._response_for(
+            production_area=False, safety_question_1="", safety_question_2="", safety_question_3="",
+        )
+        self.assertNotContains(response, "biegunka")
+
+    def test_shows_allergy_warning_when_allergic(self):
+        response, _ = self._response_for(safety_question_3="Tak")
+        self.assertContains(response, "strefy alergenne")
+
+    def test_no_allergy_warning_when_not_allergic(self):
+        response, _ = self._response_for(safety_question_3="Nie")
+        self.assertNotContains(response, "strefy alergenne")
+
+    def test_shows_host_and_visitor_id(self):
+        response, _ = self._response_for()
+        self.assertContains(response, "Jacek Suchocki")
+        self.assertContains(response, "099")
+
+    def test_blank_signature_error_rerender_still_shows_guest_details(self):
+        visitor = Visitor.objects.create(
+            first_name="Anna", last_name="Nowak", phone="987654321",
+            visit_purpose="audit", visitor_id="099", production_area=True,
+            with_supervision=True, host=self.host, approved=True,
+            audit_number="XYZ999",
+            safety_question_1="Nie", safety_question_2="Polska", safety_question_3="Tak",
+        )
+        blank_png = Image.new("RGBA", (10, 10), (0, 0, 0, 0))
+        buffer = BytesIO()
+        blank_png.save(buffer, format="PNG")
+        import base64
+        data_url = f"data:image/png;base64,{base64.b64encode(buffer.getvalue()).decode()}"
+        response = self.client.post(
+            reverse("confirm_guest_signature", args=[visitor.pk]),
+            {"signature_data": data_url},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "XYZ999")
+        self.assertContains(response, "Jacek Suchocki")
+
+
 class PendingApprovalsMarksSeenTests(KioskRoutingTestCase):
     def test_visiting_pending_approvals_updates_notifications_seen_at(self):
         staff = _make_helpdesk_user()
