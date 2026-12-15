@@ -1375,6 +1375,53 @@ class ConfirmGuestSignatureGuestDetailsTests(KioskRoutingTestCase):
         self.assertContains(response, "Jacek Suchocki")
 
 
+class KnownGuestSkipsHostConfirmationTests(KioskRoutingTestCase):
+    """Badge/trusted-visitor registrations (and anyone staff manually marked
+    as a known guest in Approvals) are already known to their host, so they
+    shouldn't need a separate host sign-off: excluded from the Confirm guest
+    list, and the direct signature URL bounces back rather than asking a
+    host to sign for them."""
+
+    def setUp(self):
+        super().setUp()
+        self.known_visitor = Visitor.objects.create(
+            first_name="Anna", last_name="Known", visit_purpose="",
+            visitor_id="001", production_area=False, approved=True,
+            known_guest=True,
+        )
+        self.unknown_visitor = Visitor.objects.create(
+            first_name="Piotr", last_name="Unknown", visit_purpose="",
+            visitor_id="002", production_area=False, approved=True,
+            known_guest=False,
+        )
+
+    def test_known_guest_is_excluded_from_confirm_guest_list(self):
+        response = self.client.get(reverse("confirm_guest_list"))
+        self.assertNotContains(response, "Known")
+        self.assertContains(response, "Unknown")
+
+    def test_known_guest_direct_signature_url_redirects_away(self):
+        response = self.client.get(
+            reverse("confirm_guest_signature", args=[self.known_visitor.pk])
+        )
+        self.assertRedirects(response, reverse("confirm_guest_list"))
+
+    def test_known_guest_cannot_be_signed_via_direct_post(self):
+        response = self.client.post(
+            reverse("confirm_guest_signature", args=[self.known_visitor.pk]),
+            {"signature_data": _non_blank_signature_data_url()},
+        )
+        self.assertRedirects(response, reverse("confirm_guest_list"))
+        self.known_visitor.refresh_from_db()
+        self.assertFalse(self.known_visitor.host_signature)
+
+    def test_unknown_guest_still_reachable_for_signing(self):
+        response = self.client.get(
+            reverse("confirm_guest_signature", args=[self.unknown_visitor.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+
+
 class PendingApprovalsMarksSeenTests(KioskRoutingTestCase):
     def test_visiting_pending_approvals_updates_notifications_seen_at(self):
         staff = _make_helpdesk_user()
@@ -1922,6 +1969,12 @@ class KioskVirtualKeyboardReliabilityTests(KioskRoutingTestCase):
         self.assertNotContains(response, 'height: 40vh')
         self.assertContains(response, 'max-height: 50vh')
         self.assertContains(response, 'overflow-y: auto')
+
+    def test_keyboard_defaults_to_uppercase(self):
+        # Easier to type a name/ID without reaching for Caps every time;
+        # the Caps button still toggles back to lowercase if ever needed.
+        response = self.client.get(reverse('choose_method'))
+        self.assertContains(response, 'isShift = false, isCaps = true')
 
 
 class ApproveVisitorAuditNumberDisplayTests(KioskRoutingTestCase):

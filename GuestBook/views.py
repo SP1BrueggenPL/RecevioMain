@@ -1272,7 +1272,7 @@ def confirm_guest_list_view(request):
     template filters this list live by name as the host types, client-side,
     so there's no page reload while the on-screen keyboard is open."""
     visitors = (Visitor.objects
-                .filter(approved=True, end_time__isnull=True, host_signature=b'')
+                .filter(approved=True, end_time__isnull=True, host_signature=b'', known_guest=False)
                 .select_related('host', 'factory')
                 .order_by('first_name', 'last_name'))
     return render(request, 'kiosk/confirm_guest_list.html', {'visitors': visitors})
@@ -1280,6 +1280,12 @@ def confirm_guest_list_view(request):
 
 def confirm_guest_signature_view(request, pk):
     visitor = get_object_or_404(Visitor, pk=pk)
+    if visitor.known_guest:
+        # Known guests (badge/trusted-visitor registration, or manually
+        # flagged known in Approvals) never show up in the list this links
+        # from, but guard the direct URL too (e.g. a stale link) rather than
+        # silently asking a host to sign for someone who needs no confirmation.
+        return redirect('confirm_guest_list')
     guest_context = {
         'visitor': visitor,
         'visit_purpose_label': dict(VISIT_PURPOSE_CHOICES).get(visitor.visit_purpose, visitor.visit_purpose),

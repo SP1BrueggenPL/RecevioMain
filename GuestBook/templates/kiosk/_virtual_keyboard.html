@@ -55,8 +55,11 @@ let activeInput    = null; // alpha
 let activeInputNum = null; // numeric
 let keyboardTimeout, keyboardNumTimeout;
 
-/* ========= Klawiatura QWERTY ========= */
-let isShift = false, isCaps = false;
+/* ========= Klawiatura QWERTY =========
+   Domyślnie duże litery (Caps ON) — łatwiej wpisać np. imię/nazwisko czy
+   numer ID, a przycisk Caps (⇪) nadal pozwala przełączyć na małe, gdyby
+   było trzeba. */
+let isShift = false, isCaps = true;
 
 const rows = ["1234567890","qwertyuiop","asdfghjkl","zxcvbnm","ąćęłńóśźż"];
 
