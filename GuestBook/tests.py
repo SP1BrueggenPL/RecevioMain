@@ -2228,3 +2228,56 @@ class CompleteScreenLogoTests(KioskRoutingTestCase):
         self.assertContains(response, 'max-height: 70px')
         self.assertContains(response, 'right: 1rem')
         self.assertNotContains(response, 'max-height:160px')
+
+
+class DashboardSearchTests(KioskRoutingTestCase):
+    """Regression guard: the dashboard's "q" search crashed with a
+    FieldError in production the moment anyone actually typed a query,
+    because it tried icontains directly on the factory/host foreign keys
+    (instead of a related field on them) and referenced host_name/host_phone
+    fields that haven't existed on Visitor since the Host FK was introduced."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(_make_helpdesk_user())
+        self.host = Host.objects.create(host_name="Jacek Suchocki", phone="123456789")
+        self.company = Company.objects.create(company_name="Acme Sp. z o.o.", host_name=self.host)
+        self.visitor = Visitor.objects.create(
+            first_name="Anna", last_name="Nowak", visit_purpose="audit",
+            visitor_id="001", production_area=False, approved=True,
+            host=self.host, factory=self.company,
+        )
+        self.other = Visitor.objects.create(
+            first_name="Piotr", last_name="Zawadzki", visit_purpose="",
+            visitor_id="002", production_area=False, approved=True,
+            company_name_text="Other Co",
+        )
+
+    def test_search_does_not_crash(self):
+        response = self.client.get(reverse("dashboard"), {"q": "anything"})
+        self.assertEqual(response.status_code, 200)
+
+    def test_search_by_company_from_factory(self):
+        response = self.client.get(reverse("dashboard"), {"q": "Acme"})
+        self.assertContains(response, "Anna")
+        self.assertNotContains(response, "Piotr")
+
+    def test_search_by_free_text_company(self):
+        response = self.client.get(reverse("dashboard"), {"q": "Other Co"})
+        self.assertContains(response, "Piotr")
+        self.assertNotContains(response, "Anna")
+
+    def test_search_by_host_name(self):
+        response = self.client.get(reverse("dashboard"), {"q": "Suchocki"})
+        self.assertContains(response, "Anna")
+        self.assertNotContains(response, "Piotr")
+
+    def test_search_by_host_phone(self):
+        response = self.client.get(reverse("dashboard"), {"q": "123456789"})
+        self.assertContains(response, "Anna")
+        self.assertNotContains(response, "Piotr")
+
+    def test_search_by_visitor_id(self):
+        response = self.client.get(reverse("dashboard"), {"q": "002"})
+        self.assertContains(response, "Piotr")
+        self.assertNotContains(response, "Anna")

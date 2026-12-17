@@ -1764,10 +1764,11 @@ def dashboard(request):
         guests = guests.filter(
             Q(first_name__icontains=query) |
             Q(last_name__icontains=query) |
-            Q(factory__icontains=query) |
+            Q(factory__company_name__icontains=query) |
+            Q(company_name_text__icontains=query) |
             Q(visit_purpose__icontains=query) |
-            Q(host_name__icontains=query) |
-            Q(host_phone__icontains=query) |
+            Q(host__host_name__icontains=query) |
+            Q(host__phone__icontains=query) |
             Q(visitor_id__icontains=query) |
             (
                 Q(production_area=True) if query_lower in ['tak', 'yes', 'produk', 'obszar'] else Q()
